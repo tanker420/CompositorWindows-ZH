@@ -5,24 +5,110 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
-  probe:
+  build:
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
-      - name: Probe toolchain
+
+      - name: Cache dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            dependencies/downloads
+            dependencies/qt
+            dependencies/imaging
+            dependencies/packaging
+          key: deps-${{ runner.os }}-${{ hashFiles('dependencies.lock.json', 'dependencies/imaging/lock.json', 'dependencies/packaging/lock.json', 'scripts/bootstrap.ps1', 'scripts/bootstrap-imaging.ps1', 'scripts/bootstrap-packaging.ps1', 'scripts/msi/toolchain.json') }}
+
+      - name: 准备依赖
         shell: pwsh
         run: |
-          $ErrorActionPreference = 'Continue'
+          $ErrorActionPreference = 'Stop'
+          $ProgressPreference = 'SilentlyContinue'
           $vs = & 'C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe' -version '[17.0,18.0)' -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | Select-Object -First 1
+          if (-not $vs) { throw 'Visual Studio 2022 C++ tools not found' }
           Write-Host "VS=$vs"
-          Get-ChildItem (Join-Path $vs 'VC\Tools\MSVC') -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "MSVC=$($_.Name)" }
-          Get-ChildItem (Join-Path $vs 'Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin') -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "VS_CMAKE=$($_.Name)" }
-          cmake --version
-          (Get-Command cmake).Source
-          python --version
-          (Get-Command python).Source
-          dotnet --version
-          Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\Include' | ForEach-Object { Write-Host "SDK=$($_.Name)" }
-          & 'C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe' -version '[17.0,18.0)' -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property catalog_productDisplayVersion
-          Write-Host "done"
+          $python = (Get-Command python).Source
+
+          # 从上游同版本发行包取出锁定哈希的运行时 DLL 与离线模型，避免在 CI 中安装 PyTorch 转换模型。
+          $rt = Join-Path $env:RUNNER_TEMP 'compositor-runtime'
+          New-Item -ItemType Directory -Force $rt | Out-Null
+          $portable = Join-Path $env:RUNNER_TEMP 'CompositorWindows-portable.zip'
+          curl.exe -sSL -o $portable 'https://github.com/Cengokill/CompositorWindows/releases/download/v1.6.6/CompositorWindows-1.6.6-portable.zip'
+          if ($LASTEXITCODE) { throw 'runtime payload download failed' }
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $zip = [IO.Compression.ZipFile]::OpenRead($portable)
+          try {
+            $wanted = @('birefnet-lite.onnx','depth-anything-v2-small.onnx','heif.dll','libde265.dll','onnxruntime.dll','onnxruntime_providers_shared.dll')
+            foreach ($name in $wanted) {
+              $entry = $zip.Entries | Where-Object { $_.Name -ieq $name } | Sort-Object { ($_.FullName -split '/').Count } | Select-Object -First 1
+              if (-not $entry) { throw "runtime payload is missing $name" }
+              Write-Host "extract $($entry.FullName) -> $name"
+              [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, (Join-Path $rt $name), $true)
+            }
+          } finally {
+            $zip.Dispose()
+          }
+          Remove-Item -LiteralPath $portable -Force
+
+          & .\scripts\bootstrap-imaging.ps1 -VsRoot $vs -Python $python -SkipModel
+          if ($LASTEXITCODE) { throw 'bootstrap-imaging failed' }
+
+          Expand-Archive -LiteralPath 'dependencies\imaging\onnxruntime-win-x64-1.30.0.zip' -DestinationPath 'dependencies\imaging' -Force
+          if (-not (Test-Path 'dependencies\imaging\onnxruntime-win-x64-1.30.0\lib\onnxruntime.lib')) { throw 'onnxruntime extraction failed' }
+          New-Item -ItemType Directory -Force 'dependencies\imaging\model','dependencies\imaging\depth-model' | Out-Null
+          Copy-Item -LiteralPath (Join-Path $rt 'birefnet-lite.onnx') -Destination 'dependencies\imaging\model\birefnet-lite.onnx' -Force
+          Copy-Item -LiteralPath (Join-Path $rt 'depth-anything-v2-small.onnx') -Destination 'dependencies\imaging\depth-model\depth-anything-v2-small.onnx' -Force
+          & .\scripts\restore-imaging-runtime.ps1 -RuntimeDirectory $rt
+
+          & .\scripts\bootstrap.ps1 -Python $python
+          if ($LASTEXITCODE) { throw 'bootstrap failed' }
+          & .\scripts\bootstrap-packaging.ps1
+          if ($LASTEXITCODE) { throw 'bootstrap-packaging failed' }
+
+      - name: 编译并打包
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $ProgressPreference = 'SilentlyContinue'
+          & .\scripts\package.ps1
+          if ($LASTEXITCODE) { throw 'package failed' }
+
+      - name: 发布到 GitHub Releases
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
+          $dist = Get-ChildItem dist -Directory | Sort-Object LastWriteTime | Select-Object -Last 1
+          if (-not $dist) { throw 'dist output folder not found' }
+          Write-Host "dist=$($dist.FullName)"
+          Get-ChildItem -LiteralPath $dist.FullName -File | Select-Object Name,Length | Format-Table | Out-String | Write-Host
+          $assets = @(Get-ChildItem -LiteralPath $dist.FullName -File | Where-Object { $_.Extension -in '.msi','.exe','.zip' -or $_.Name -in @('SHA256SUMS.txt','package-manifest.json') } | ForEach-Object FullName)
+          $tag = 'v1.6.6-zh'
+          $notesPath = Join-Path $env:RUNNER_TEMP 'release-notes.md'
+          @'
+Compositor Windows 1.6.6 中文汉化版（Windows 11 x64）
+
+基于 CompositorWindows 1.6.6 源码完成界面中文化，共修改 76 个文件、翻译 2762 条界面文案，详见仓库中的 汉化说明.md。
+
+下载与安装：
+- 便携版 ZIP：解压到新目录后运行 Compositor.exe
+- 安装包（x64 MSI / setup.exe）：按提示安装
+- 同时提供源码 ZIP 与 demo ZIP，校验值见 SHA256SUMS.txt
+
+完整更新说明见 docs/release-notes.md 与包内 RELEASE-NOTES.md。
+本构建未签名，Windows 可能显示未知发布者提示。
+'@ | Set-Content -LiteralPath $notesPath -Encoding utf8
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag @assets --clobber
+          } else {
+            gh release create $tag @assets --title 'Compositor Windows 1.6.6 中文汉化版' --notes-file $notesPath --latest
+          }
+          if ($LASTEXITCODE) { throw 'release creation failed' }
