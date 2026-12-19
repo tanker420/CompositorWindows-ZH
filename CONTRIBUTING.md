@@ -1,14 +1,14 @@
-# Have at it
+# 一起动手
 
-Fixes, ideas, experiments, and PRs are welcome. You can start small or build something ambitious. Fork freely. A PR is an invitation to review; merging depends on how it fits the editor.
+欢迎提交修复、想法、实验和 PR。可以从小的改动开始，也可以构建宏大的东西。欢迎自由 Fork。PR 是发起评审的邀请，是否合并取决于它与编辑器的契合程度。
 
-Keep Robbie's Compositor as the reference for core editing behavior, design, and project compatibility. Windows refinements are welcome. Explain intentional departures so they can be considered on their merits. For a large change to that foundation, opening an issue first can save you work.
+核心编辑行为、设计和项目兼容性以 Robbie 的 Compositor 为参考。欢迎针对 Windows 的改进。如果有意偏离这些基础，请说明原因，以便按实际价值进行评估。对基础做较大改动前，先开一个 issue 可以少走弯路。
 
-1. Follow the [build guide](docs/source-package.md).
-2. Make the change. Human and agent-assisted contributions follow the same process.
-3. Run the checks affected by it. For UI work, include an actual screenshot or recording; for a bug, describe how to reproduce it.
-4. In your PR, explain what changed and how you checked it. Be clear about anything untested.
+1. 遵循[构建指南](docs/source-package.md)。
+2. 完成修改。人工贡献与 AI 代理辅助的贡献遵循相同流程。
+3. 运行受本次修改影响的检查。界面相关改动请附上实际截图或录屏；修复缺陷请说明复现方法。
+4. 在 PR 中说明改了什么以及如何验证。任何未测试的部分要如实说明。
 
-Use issues for bugs, ideas, and questions. A useful bug report includes the Windows preview version, steps to reproduce, expected/actual behavior, and a small example when possible. Remove private information from projects and screenshots before uploading them.
+使用 issue 反馈缺陷、提出想法和提问。一份有用的缺陷报告应包含 Windows 预览版版本号、复现步骤、预期/实际行为，并尽可能附上最小的示例。上传项目和截图前请移除其中的隐私信息。
 
-Write clear code and reuse the existing tests. Update a guide when a user workflow changes. Avoid generated reports, agent diaries, parallel specifications of the code, and new status files. [AGENTS.md](AGENTS.md) gives coding agents the same working boundaries.
+编写清晰的代码并复用现有测试。用户工作流程发生变化时更新相应指南。避免提交生成的报告、代理日记、与代码并行的规格文档以及新的状态文件。[AGENTS.md](AGENTS.md) 给出了编程代理相同的工作边界。
