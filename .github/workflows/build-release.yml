@@ -7,16 +7,22 @@ on:
 
 jobs:
   probe:
-    runs-on: windows-latest
+    runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
       - name: Probe toolchain
         shell: pwsh
         run: |
-          & 'C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe' -all -products '*' -format json | Out-String | Write-Host
-          Get-ChildItem 'C:\Program Files\Microsoft Visual Studio' -ErrorAction SilentlyContinue | Select-Object FullName | Out-String | Write-Host
-          Get-ChildItem 'C:\Program Files (x86)\Microsoft Visual Studio' -ErrorAction SilentlyContinue | Select-Object FullName | Out-String | Write-Host
-          where.exe cl 2>&1 | Write-Host
-          Write-Host "VCToolsVersion=$env:VCToolsVersion VSINSTALLDIR=$env:VSINSTALLDIR"
-          Get-ChildItem 'C:\Program Files\Microsoft Visual Studio\*\*\VC\Tools\MSVC' -ErrorAction SilentlyContinue | Select-Object FullName | Out-String | Write-Host
-          Get-ChildItem 'C:\Program Files\Microsoft Visual Studio\*\*\Common7\Tools\Launch-VsDevShell.ps1' -ErrorAction SilentlyContinue | Select-Object FullName | Out-String | Write-Host
+          $ErrorActionPreference = 'Continue'
+          $vs = & 'C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe' -version '[17.0,18.0)' -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | Select-Object -First 1
+          Write-Host "VS=$vs"
+          Get-ChildItem (Join-Path $vs 'VC\Tools\MSVC') -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "MSVC=$($_.Name)" }
+          Get-ChildItem (Join-Path $vs 'Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin') -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "VS_CMAKE=$($_.Name)" }
+          cmake --version
+          (Get-Command cmake).Source
+          python --version
+          (Get-Command python).Source
+          dotnet --version
+          Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\Include' | ForEach-Object { Write-Host "SDK=$($_.Name)" }
+          & 'C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe' -version '[17.0,18.0)' -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property catalog_productDisplayVersion
+          Write-Host "done"
