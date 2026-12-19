@@ -93,18 +93,18 @@ jobs:
           $tag = 'v1.6.6-zh'
           $notesPath = Join-Path $env:RUNNER_TEMP 'release-notes.md'
           @'
-Compositor Windows 1.6.6 中文汉化版（Windows 11 x64）
+          Compositor Windows 1.6.6 中文汉化版（Windows 11 x64）
 
-基于 CompositorWindows 1.6.6 源码完成界面中文化，共修改 76 个文件、翻译 2762 条界面文案，详见仓库中的 汉化说明.md。
+          基于 CompositorWindows 1.6.6 源码完成界面中文化，共修改 76 个文件、翻译 2762 条界面文案，详见仓库中的 汉化说明.md。
 
-下载与安装：
-- 便携版 ZIP：解压到新目录后运行 Compositor.exe
-- 安装包（x64 MSI / setup.exe）：按提示安装
-- 同时提供源码 ZIP 与 demo ZIP，校验值见 SHA256SUMS.txt
+          下载与安装：
+          - 便携版 ZIP：解压到新目录后运行 Compositor.exe
+          - 安装包（x64 MSI / setup.exe）：按提示安装
+          - 同时提供源码 ZIP 与 demo ZIP，校验值见 SHA256SUMS.txt
 
-完整更新说明见 docs/release-notes.md 与包内 RELEASE-NOTES.md。
-本构建未签名，Windows 可能显示未知发布者提示。
-'@ | Set-Content -LiteralPath $notesPath -Encoding utf8
+          完整更新说明见 docs/release-notes.md 与包内 RELEASE-NOTES.md。
+          本构建未签名，Windows 可能显示未知发布者提示。
+          '@ | Set-Content -LiteralPath $notesPath -Encoding utf8
           gh release view $tag *> $null
           if ($LASTEXITCODE -eq 0) {
             gh release upload $tag @assets --clobber
