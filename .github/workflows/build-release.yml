@@ -58,8 +58,17 @@ jobs:
           & .\scripts\bootstrap-imaging.ps1 -VsRoot $vs -Python $python -SkipModel
           if ($LASTEXITCODE) { throw 'bootstrap-imaging failed' }
 
-          Expand-Archive -LiteralPath 'dependencies\imaging\onnxruntime-win-x64-1.30.0.zip' -DestinationPath 'dependencies\imaging' -Force
-          if (-not (Test-Path 'dependencies\imaging\onnxruntime-win-x64-1.30.0\lib\onnxruntime.lib')) { throw 'onnxruntime extraction failed' }
+          $ortZip = 'dependencies\imaging\onnxruntime-win-x64-1.30.0.zip'
+          if (-not (Test-Path -LiteralPath $ortZip)) {
+            curl.exe -sSL -o $ortZip 'https://github.com/microsoft/onnxruntime/releases/download/v1.30.0/onnxruntime-win-x64-1.30.0.zip'
+            if ($LASTEXITCODE) { throw 'onnxruntime download failed' }
+          }
+          if ((Get-FileHash -LiteralPath $ortZip -Algorithm SHA256).Hash -ine 'c6ba983baf5681af108599675d2a89c2d145512d02de28aed0bff177cd0ba949') { throw 'onnxruntime archive checksum mismatch' }
+          Expand-Archive -LiteralPath $ortZip -DestinationPath 'dependencies\imaging' -Force
+          if (-not (Test-Path 'dependencies\imaging\onnxruntime-win-x64-1.30.0\lib\onnxruntime.lib')) {
+            Get-ChildItem 'dependencies\imaging' | Select-Object Name | Out-String | Write-Host
+            throw 'onnxruntime extraction failed'
+          }
           New-Item -ItemType Directory -Force 'dependencies\imaging\model','dependencies\imaging\depth-model' | Out-Null
           Copy-Item -LiteralPath (Join-Path $rt 'birefnet-lite.onnx') -Destination 'dependencies\imaging\model\birefnet-lite.onnx' -Force
           Copy-Item -LiteralPath (Join-Path $rt 'depth-anything-v2-small.onnx') -Destination 'dependencies\imaging\depth-model\depth-anything-v2-small.onnx' -Force
